@@ -10,11 +10,15 @@ probe() {
   [[ "$("${dc[@]}" exec -T "$1" redis-cli GET release-check)" == ok ]]
 }
 # If one node failed previously, repair it first. Never replace the sole healthy node.
-order=(cache-a cache-b)
-if probe cache-a && ! probe cache-b; then order=(cache-b cache-a); fi
+roll_pair() {
+local order=("$1" "$2")
+if probe "$1" && ! probe "$2"; then order=("$2" "$1"); fi
 for node in "${order[@]}"; do
   "${dc[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 60 "$node"
   probe "$node" || exit 1
   sleep 3
   probe "$node" || exit 1
 done
+}
+roll_pair cache-a cache-b
+roll_pair state-a state-b
