@@ -2,4 +2,6 @@
 
 Pushes to develop and master roll independent cache pairs on the GCP VM. Grant this repository access to GCP_HOST, GCP_USER and GCP_SSH_KEY. Merge and deploy this repository before the backend for each stage. No GitHub read credential is needed on the VM for Redis.
 
-Only non-sensitive live room counts are cached. Both nodes receive periodic writes from the backend router. No user sessions or game state are stored here. Never expose the private cache network to other tenants or publish port 6379. These nodes have no persistence or authentication and rely on Docker network isolation. A failed roll stops before touching the next node. Re-run the previous configuration via a revert PR if needed. A VM failure takes out both nodes.
+cache-a and cache-b store public counts. state-a and state-b store only encrypted, version-specific room snapshots for up to ten minutes. They have separate AOF volumes. The backend mirrors writes independently, without Redis Cluster or Sentinel. SQLite on the backend volume supplies the committed revision and fallback. Losing the entire VM is outside this design. The two additional containers have a combined 384 MiB memory limit per stage. Check headroom before enabling them.
+
+Do not publish ports. Only trusted backend slots and the router may join the internal environment-specific network. Roll each pair separately and repair a failed member first. Verify AOF using redis-cli INFO persistence. Roll back via a reviewed revert without deleting volumes.
