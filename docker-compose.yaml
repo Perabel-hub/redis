@@ -11,9 +11,26 @@ x-cache: &cache
     interval: 2s
     timeout: 2s
     retries: 15
+x-state: &state
+  <<: *cache
+  command: [redis-server, /etc/perabel/redis.conf, --appendonly, "yes", --appendfsync, everysec, --maxmemory, 80mb, --maxmemory-policy, volatile-ttl]
+  mem_limit: 192m
 services:
+  state-a:
+    <<: *state
+    volumes:
+      - ./redis.conf:/etc/perabel/redis.conf:ro
+      - state-a:/data
+  state-b:
+    <<: *state
+    volumes:
+      - ./redis.conf:/etc/perabel/redis.conf:ro
+      - state-b:/data
   cache-a: *cache
   cache-b: *cache
+volumes:
+  state-a:
+  state-b:
 networks:
   cache:
     internal: true
