@@ -1,0 +1,20 @@
+x-cache: &cache
+  image: redis:7.4-alpine
+  command: [redis-server, /etc/perabel/redis.conf]
+  volumes:
+    - ./redis.conf:/etc/perabel/redis.conf:ro
+  networks: [cache]
+  restart: unless-stopped
+  mem_limit: 96m
+  healthcheck:
+    test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+    interval: 2s
+    timeout: 2s
+    retries: 15
+services:
+  cache-a: *cache
+  cache-b: *cache
+networks:
+  cache:
+    internal: true
+    name: perabel-${STAGE:?stage required}-cache

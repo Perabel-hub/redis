@@ -1,0 +1,47 @@
+name: Redis rolling deploy
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n roll.sh
+          STAGE=ci bash roll.sh
+          STAGE=ci bash roll.sh
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: redis-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy tested cache pair
+        env:
+          SSH_KEY: ${{ secrets.GCP_SSH_KEY }}
+          HOST: ${{ secrets.GCP_HOST }}
+          USERNAME: ${{ secrets.GCP_USER }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          ssh=(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$USERNAME@$HOST")
+          path=".perabel-redis/$GITHUB_REF_NAME/$GITHUB_SHA"
+          tar czf - docker-compose.yaml redis.conf roll.sh | "${ssh[@]}" "mkdir -p $path && tar xzf - -C $path"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || exit 0
+          "${ssh[@]}" "cd $path && STAGE=$GITHUB_REF_NAME flock -w 900 ~/.perabel-deploy.lock bash roll.sh"
